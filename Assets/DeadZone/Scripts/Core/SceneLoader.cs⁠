@@ -1,0 +1,71 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace DeadZone.Core
+{
+    public class SceneLoader : MonoBehaviour
+    {
+        public static SceneLoader Instance { get; private set; }
+
+        public event Action<float> OnLoadProgress;
+        public event Action OnLoadStarted;
+        public event Action OnLoadCompleted;
+
+        private bool _isLoading;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+        }
+
+        public void LoadScene(string sceneName)
+        {
+            if (_isLoading) return;
+            StartCoroutine(LoadSceneAsyncRoutine(sceneName));
+        }
+
+        private IEnumerator LoadSceneAsyncRoutine(string sceneName)
+        {
+            _isLoading = true;
+            Time.timeScale = 1f;
+            OnLoadStarted?.Invoke();
+
+            AsyncOperation operation = SceneManager.LoadSceneAsync(sceneName);
+            if (operation == null)
+            {
+                Debug.LogError($"[SceneLoader] Сцена '{sceneName}' не найдена в Build Settings.");
+                _isLoading = false;
+                yield break;
+            }
+
+            operation.allowSceneActivation = false;
+
+            while (operation.progress < 0.9f)
+            {
+                float progress = Mathf.Clamp01(operation.progress / 0.9f);
+                OnLoadProgress?.Invoke(progress);
+                yield return null;
+            }
+
+            OnLoadProgress?.Invoke(1f);
+            operation.allowSceneActivation = true;
+
+            while (!operation.isDone)
+            {
+                yield return null;
+            }
+
+            _isLoading = false;
+            OnLoadCompleted?.Invoke();
+        }
+    }
+}
