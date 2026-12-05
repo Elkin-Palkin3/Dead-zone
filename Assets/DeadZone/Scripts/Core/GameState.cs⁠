@@ -1,0 +1,19 @@
+namespace DeadZone.Core
+{
+    public enum GameState
+    {
+        Initializing,
+        MainMenu,
+        Playing,
+        Paused,
+        Cutscene,
+        GameOver,
+        Victory
+    }
+
+    public enum GameMode
+    {
+        Campaign,
+        Survival
+    }
+}
