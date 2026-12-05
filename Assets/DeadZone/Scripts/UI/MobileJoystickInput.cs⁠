@@ -1,0 +1,95 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using DeadZone.Player;
+
+namespace DeadZone.UI
+{
+    public class MobileJoystickInput : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+    {
+        [Header("Joystick Visuals")]
+        [SerializeField] private RectTransform backgroundRect;
+        [SerializeField] private RectTransform handleRect;
+        [SerializeField] private float handleRange = 65f;
+        [SerializeField] private float deadZone = 0.08f;
+
+        [Header("Target Player")]
+        [SerializeField] private PlayerController playerController;
+
+        private Vector2 _inputVector = Vector2.zero;
+        private Vector2 _startAnchoredPos;
+
+        public Vector2 InputVector => _inputVector;
+
+        private void Awake()
+        {
+            if (backgroundRect == null)
+            {
+                backgroundRect = GetComponent<RectTransform>();
+            }
+
+            if (handleRect != null)
+            {
+                _startAnchoredPos = handleRect.anchoredPosition;
+            }
+        }
+
+        private void OnDisable()
+        {
+            ResetJoystick();
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            OnDrag(eventData);
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (backgroundRect == null) return;
+
+            Vector2 localPoint;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                backgroundRect,
+                eventData.position,
+                eventData.pressEventCamera,
+                out localPoint))
+            {
+                float radius = Mathf.Max(handleRange, 1f);
+                Vector2 clamped = Vector2.ClampMagnitude(localPoint, radius);
+
+                if (handleRect != null)
+                {
+                    handleRect.anchoredPosition = clamped;
+                }
+
+                Vector2 normalized = clamped / radius;
+                _inputVector = normalized.magnitude < deadZone ? Vector2.zero : normalized;
+
+                if (playerController != null)
+                {
+                    playerController.SetMoveInput(_inputVector);
+                }
+            }
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            ResetJoystick();
+        }
+
+        private void ResetJoystick()
+        {
+            _inputVector = Vector2.zero;
+
+            if (handleRect != null)
+            {
+                handleRect.anchoredPosition = _startAnchoredPos;
+            }
+
+            if (playerController != null)
+            {
+                playerController.SetMoveInput(Vector2.zero);
+            }
+        }
+    }
+}
