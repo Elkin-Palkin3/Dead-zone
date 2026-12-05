@@ -1,0 +1,146 @@
+using UnityEngine;
+using DeadZone.Core;
+using DeadZone.Player;
+using DeadZone.UI;
+
+namespace DeadZone.CameraSystem
+{
+    public class ThirdPersonCameraRig : MonoBehaviour
+    {
+        [Header("Targets & References")]
+        [SerializeField] private Transform followTarget;
+        [SerializeField] private Transform cameraTransform;
+        [SerializeField] private PlayerController playerController;
+        [SerializeField] private TouchLookArea touchLookArea;
+
+        [Header("Orbit & Distance")]
+        [SerializeField] private float distance = 4.2f;
+        [SerializeField] private Vector3 pivotOffset = new Vector3(0.45f, 1.55f, 0f);
+        [SerializeField] private float minPitch = -35f;
+        [SerializeField] private float maxPitch = 65f;
+        [SerializeField] private float followSmoothSpeed = 14f;
+        [SerializeField] private float rotationSmoothSpeed = 18f;
+
+        [Header("Collision Avoidance")]
+        [SerializeField] private float collisionRadius = 0.25f;
+        [SerializeField] private float collisionBuffer = 0.15f;
+        [SerializeField] private LayerMask obstacleMask = ~0;
+
+        private float _yaw;
+        private float _pitch = 12f;
+        private float _pendingYawDelta;
+        private float _pendingPitchDelta;
+        private Vector3 _currentPivotPos;
+
+        private void Awake()
+        {
+            if (cameraTransform == null && Camera.main != null)
+            {
+                cameraTransform = Camera.main.transform;
+            }
+
+            if (followTarget == null && playerController != null)
+            {
+                followTarget = playerController.transform;
+            }
+
+            if (followTarget != null)
+            {
+                _currentPivotPos = followTarget.position + pivotOffset;
+                _yaw = followTarget.eulerAngles.y;
+            }
+
+            RegisterCameraWithPlayer();
+        }
+
+        private void OnEnable()
+        {
+            if (touchLookArea != null)
+            {
+                touchLookArea.OnLookDelta += HandleLookDelta;
+            }
+
+            RegisterCameraWithPlayer();
+        }
+
+        private void OnDisable()
+        {
+            if (touchLookArea != null)
+            {
+                touchLookArea.OnLookDelta -= HandleLookDelta;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (followTarget == null || cameraTransform == null) return;
+
+            bool canRotate = GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing;
+            if (canRotate)
+            {
+                _yaw += _pendingYawDelta;
+                _pitch = Mathf.Clamp(_pitch + _pendingPitchDelta, minPitch, maxPitch);
+            }
+
+            _pendingYawDelta = 0f;
+            _pendingPitchDelta = 0f;
+
+            Vector3 desiredPivot = followTarget.position + pivotOffset;
+            _currentPivotPos = Vector3.Lerp(
+                _currentPivotPos,
+                desiredPivot,
+                1f - Mathf.Exp(-followSmoothSpeed * Time.deltaTime)
+            );
+
+            Quaternion targetRotation = Quaternion.Euler(_pitch, _yaw, 0f);
+            Quaternion currentRotation = Quaternion.Slerp(
+                cameraTransform.rotation,
+                targetRotation,
+                1f - Mathf.Exp(-rotationSmoothSpeed * Time.deltaTime)
+            );
+
+            Vector3 lookDirection = currentRotation * Vector3.forward;
+            float finalDistance = ResolveCollisionDistance(_currentPivotPos, -lookDirection, distance);
+            cameraTransform.position = _currentPivotPos - lookDirection * finalDistance;
+            cameraTransform.LookAt(_currentPivotPos);
+        }
+
+        public void AddLookInput(Vector2 delta)
+        {
+            _pendingYawDelta += delta.x;
+            _pendingPitchDelta += delta.y;
+        }
+
+        private void HandleLookDelta(Vector2 delta)
+        {
+            AddLookInput(delta);
+        }
+
+        private float ResolveCollisionDistance(Vector3 origin, Vector3 directionFromPivot, float maxDist)
+        {
+            if (maxDist <= 0.05f) return maxDist;
+
+            if (Physics.SphereCast(
+                origin,
+                collisionRadius,
+                directionFromPivot,
+                out RaycastHit hit,
+                maxDist,
+                obstacleMask,
+                QueryTriggerInteraction.Ignore))
+            {
+                return Mathf.Clamp(hit.distance - collisionBuffer, 0.4f, maxDist);
+            }
+
+            return maxDist;
+        }
+
+        private void RegisterCameraWithPlayer()
+        {
+            if (playerController != null && cameraTransform != null)
+            {
+                playerController.SetCameraTransform(cameraTransform);
+            }
+        }
+    }
+}
