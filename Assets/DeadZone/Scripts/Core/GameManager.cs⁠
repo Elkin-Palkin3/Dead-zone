@@ -1,0 +1,73 @@
+using System;
+using UnityEngine;
+
+namespace DeadZone.Core
+{
+    public class GameManager : MonoBehaviour
+    {
+        public static GameManager Instance { get; private set; }
+
+        [Header("iOS Performance Settings")]
+        [SerializeField] private int targetFrameRate = 60;
+
+        public GameState CurrentState { get; private set; } = GameState.Initializing;
+        public GameMode CurrentMode { get; private set; } = GameMode.Campaign;
+
+        public event Action<GameState> OnGameStateChanged;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+
+            ApplyDeviceSettings();
+        }
+
+        private void ApplyDeviceSettings()
+        {
+            Application.targetFrameRate = targetFrameRate;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Input.multiTouchEnabled = true;
+        }
+
+        public void SetGameState(GameState newState)
+        {
+            if (CurrentState == newState) return;
+
+            CurrentState = newState;
+
+            switch (newState)
+            {
+                case GameState.Paused:
+                    Time.timeScale = 0f;
+                    break;
+                case GameState.Playing:
+                case GameState.MainMenu:
+                case GameState.Cutscene:
+                case GameState.GameOver:
+                case GameState.Victory:
+                    Time.timeScale = 1f;
+                    break;
+            }
+
+            OnGameStateChanged?.Invoke(CurrentState);
+        }
+
+        public void SetGameMode(GameMode mode)
+        {
+            CurrentMode = mode;
+        }
+
+        public void SetTargetFPS(int fps)
+        {
+            targetFrameRate = Mathf.Clamp(fps, 30, 60);
+            Application.targetFrameRate = targetFrameRate;
+        }
+    }
+}
