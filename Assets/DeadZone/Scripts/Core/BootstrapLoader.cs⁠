@@ -1,0 +1,28 @@
+using UnityEngine;
+
+namespace DeadZone.Core
+{
+    public class BootstrapLoader : MonoBehaviour
+    {
+        [Header("Startup Scene")]
+        [Tooltip("На этапе разработки загружаем полигон 02_TestGym, позже заменим на 01_MainMenu")]
+        [SerializeField] private string initialSceneName = "02_TestGym";
+
+        private void Start()
+        {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.SetGameState(GameState.Playing);
+            }
+
+            if (SceneLoader.Instance != null)
+            {
+                SceneLoader.Instance.LoadScene(initialSceneName);
+            }
+            else
+            {
+                Debug.LogError("[BootstrapLoader] Объект с компонентом SceneLoader не найден на сцене 00_Bootstrap.");
+            }
+        }
+    }
+}
